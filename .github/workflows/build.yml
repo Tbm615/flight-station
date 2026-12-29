@@ -1,0 +1,46 @@
+# Builds the app for Windows and Linux. The results are attached to the run, ready for a release.
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-24.04 # the engine runs on Ubuntu 24.04, with its Python 3.12
+    steps:
+      - uses: actions/checkout@v4
+      - run: engine/studio/core/build.sh
+      - run: cp engine/studio/flightcore.so /tmp/ && cd /tmp && python3.12 -c 'import flightcore; print(flightcore.__name__, "loads")'
+      - run: python3 -m compileall -q engine
+      - uses: actions/upload-artifact@v4
+        with: { name: flightcore, path: engine/studio/flightcore.so }
+  linux:
+    needs: engine
+    runs-on: ubuntu-22.04 # an older system, so that the app also starts on older ones
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: flightcore, path: engine/studio }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libudev-dev pkg-config
+      - run: app/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/* }
+  windows:
+    needs: engine
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: flightcore, path: engine/studio }
+      - run: cargo build --release --locked
+        working-directory: app
+        env: { RUSTFLAGS: '-C target-feature=+crt-static' } # no Visual C++ package needed
+      - run: |
+          mkdir dist
+          cp app/target/release/flight-station.exe dist/FlightStation-windows-x64.exe
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/* }

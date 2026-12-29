@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Flight Station
+Comment=Control station for PX4 and ROS 2 drone simulations
+Exec=flight-station
+Icon=flight-station
+Terminal=false
+Categories=Science;Robotics;
+StartupWMClass=flight-station

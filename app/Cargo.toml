@@ -1,0 +1,30 @@
+[package]
+name = "flight-station"
+version = "1.0.0"
+edition = "2024"
+description = "Desktop control station for PX4 and ROS 2 drone simulations"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
+egui_glow = "0.38.1"
+glam = "0.34.4"
+gilrs = "0.11.2"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+rfd = "0.18.0"
+serde_json = "1.0.157"
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+debug = false

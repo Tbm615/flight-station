@@ -1,0 +1,9 @@
+target/
+__pycache__/
+*.pyc
+*.so
+engine/studio/data/
+engine/studio/VERSION
+dist/
+.vscode/
+.idea/
