@@ -26,7 +26,8 @@ impl App {
         self.layers();
         self.flown();
         if turning || gliding {
-            ui.ctx().request_repaint_after(Duration::from_millis(14)); // 60 pictures a second are enough, also on a 240 Hz screen
+            let front = ui.input(|i| i.focused);
+            ui.ctx().request_repaint_after(Duration::from_millis(if front { 14 } else { 45 })); // 60 pictures a second are enough, also on a 240 Hz screen; fewer behind Gazebo or RViz
         } else if self.trail_at.is_some() {
             ui.ctx().request_repaint_after(Duration::from_millis(210));
         }
