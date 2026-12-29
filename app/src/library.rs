@@ -142,11 +142,9 @@ impl App {
                     }
                     _ => None,
                 };
-                let (use_, drop) = card(ui, p, r, &w.name, &w.about, w.key == self.world, w.mine, |ui, r| {
+                let (use_, drop) = card(ui, p, r, &w.name, &w.about, "", w.key == self.world, w.mine, |ui, r| {
                     if let Some(t) = &t {
-                        let s = t.resolution_vec2();
-                        let cut = ((s.y - s.x * r.height() / r.width()) / 2.0 / s.y).max(0.0);
-                        ui.painter().add(egui::epaint::RectShape::filled(r, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, Color32::WHITE).with_texture(t.id(), Rect::from_min_max(pos2(0.0, cut), pos2(1.0, 1.0 - cut))));
+                        fill(ui, r, t);
                     }
                 });
                 if use_ {
@@ -172,7 +170,19 @@ impl App {
             heading(ui, &g);
             let list: Vec<_> = self.cat.drones.iter().filter(|d| d.group == g).cloned().collect();
             grid(ui, list, |ui, d, r| {
-                let (use_, drop) = card(ui, p, r, &d.name, &d.about, d.key == self.drone, d.mine, |ui, r| drawing(ui, p, r, d));
+                let (use_, drop) = {
+                    let k = format!("drone:{}", d.key);
+                    if !self.thumbs.contains_key(&k) {
+                        self.thumbs.insert(k.clone(), None); // asked for
+                        self.net.thumb(k.clone(), format!("/drone/{}.jpg", d.key));
+                    }
+                    let t = self.thumbs.get(&k).cloned().flatten();
+                    let has = SENSORS.iter().map(|s| (s.0, s.1)).chain([("range", "Rangefinder")]).filter(|s| d.sensors.iter().any(|x| x == s.0)).map(|s| s.1).collect::<Vec<_>>().join(", ");
+                    card(ui, p, r, &d.name, &d.about, if has.is_empty() { "No sensors" } else { &has }, d.key == self.drone, d.mine, |ui, r| match &t {
+                        Some(t) => fill(ui, r, t),
+                        None => drawing(ui, p, r, d),
+                    })
+                };
                 if use_ {
                     self.page = None;
                     self.pick_drone(&d.key);
@@ -344,7 +354,7 @@ fn choice(ui: &mut Ui, p: &Pal, label: &str, v: &mut &'static str, items: &[(&'s
 fn grid<T>(ui: &mut Ui, list: Vec<T>, mut f: impl FnMut(&mut Ui, &T, Rect)) {
     let (w, gap) = (ui.available_width(), 14.0);
     let n = ((w + gap) / (225.0 + gap)).floor().max(1.0) as usize;
-    let c = vec2((w - gap * (n as f32 - 1.0)) / n as f32, 226.0);
+    let c = vec2((w - gap * (n as f32 - 1.0)) / n as f32, 240.0);
     for row in list.chunks(n) {
         let (r, _) = ui.allocate_exact_size(vec2(w, c.y), Sense::hover());
         if ui.is_rect_visible(r) {
@@ -356,9 +366,17 @@ fn grid<T>(ui: &mut Ui, list: Vec<T>, mut f: impl FnMut(&mut Ui, &T, Rect)) {
     }
 }
 
+/// A picture at the top of a card, cut to its shape.
+fn fill(ui: &Ui, r: Rect, t: &egui::TextureHandle) {
+    let s = t.resolution_vec2();
+    let (want, have) = (r.width() / r.height(), s.x / s.y);
+    let (x, y) = (((1.0 - want / have) / 2.0).max(0.0), ((1.0 - have / want) / 2.0).max(0.0));
+    ui.painter().add(egui::epaint::RectShape::filled(r, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, Color32::WHITE).with_texture(t.id(), Rect::from_min_max(pos2(x, y), pos2(1.0 - x, 1.0 - y))));
+}
+
 /// Returns (chosen, delete).
 #[allow(clippy::too_many_arguments)]
-fn card(ui: &mut Ui, p: &Pal, r: Rect, name: &str, about: &str, on: bool, mine: bool, pic: impl FnOnce(&mut Ui, Rect)) -> (bool, bool) {
+fn card(ui: &mut Ui, p: &Pal, r: Rect, name: &str, about: &str, foot: &str, on: bool, mine: bool, pic: impl FnOnce(&mut Ui, Rect)) -> (bool, bool) {
     let res = ui.interact(r, ui.scope_id().with(("card", name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     ui.painter().rect_filled(r, 7.0, p.raised);
     let top = Rect::from_min_size(r.min + Vec2::splat(1.0), vec2(r.width() - 2.0, 128.0));
@@ -369,6 +387,7 @@ fn card(ui: &mut Ui, p: &Pal, r: Rect, name: &str, about: &str, on: bool, mine: 
     job.wrap.max_rows = 3;
     let g = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter().galley(pos2(r.left() + 12.0, top.bottom() + 33.0), g, p.dim);
+    ui.painter().text(pos2(r.left() + 12.0, r.bottom() - 9.0), egui::Align2::LEFT_BOTTOM, foot, text(12.0), p.flown);
     let hot = res.hovered() || res.has_focus();
     ui.painter().rect_stroke(r, 7.0, Stroke::new(if on { 2.0 } else { 1.0 }, if on { p.course } else if hot { p.ink } else { p.rule_strong }), StrokeKind::Inside);
     res.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));

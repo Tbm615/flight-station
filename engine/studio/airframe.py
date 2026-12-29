@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The drone as the app shows it, read from its Gazebo model: python3 airframe.py DRONE ...
 
-Writes data/drones/NAME.mesh in the format of preview.py. Positions are relative to the body (base_link). The header also has
+Writes data/drones/NAME.mesh in the format of preview.py, and a picture NAME.jpg. Positions are relative to the body (base_link). The header also has
   low      how far the feet are below the body
   origin   how far the origin of the Gazebo model is below the body
   radius   centre to the outermost point
   spin     the propellers: hub, direction, and which triangles belong to each
   boxes    the shapes that collide in Gazebo: 4x4 matrix (row by row), size, round"""
 import json
+import math
 import os
 import re
 import struct
@@ -15,6 +16,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 import preview
 from preview import mm
@@ -72,7 +74,7 @@ class Airframe(preview.Scene):
 
     def parts(self):
         """Triangles, colours and link of everything that can be seen."""
-        self.thin(16_000)
+        self.thin(120_000)
         tri, col, own = [], [], []
         for (key, M), link in zip(self.items, self.owner):
             M = self.base @ M
@@ -108,6 +110,27 @@ class Airframe(preview.Scene):
         return out
 
 
+def picture(T, C, out, w=640, h=360):
+    """A picture for the library: the drone from the front left, a little from above."""
+    a, e, k = math.radians(-38), math.radians(24), 2
+    right, up = np.array([math.sin(-a), math.cos(a), 0]), None
+    to = np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])  # towards the viewer
+    up = np.cross(to, right)
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    n *= np.where(n @ to < 0, -1, 1)[:, None]
+    light = .42 + .2 * n[:, 2] + .75 * np.maximum(n @ np.array([.35, -.25, .9]) / 1.0, 0)
+    c = np.clip(((C / 255.0) ** 2.2 + .02) * light[:, None], 0, 1) ** (1 / 2.2) * 255
+    x, y = T @ right, T @ up
+    s = min(w * .86 / np.ptp(x), h * .8 / np.ptp(y)) * k
+    X, Y = (x - (x.max() + x.min()) / 2) * s + w * k / 2, h * k / 2 - (y - (y.max() + y.min()) / 2) * s
+    im = Image.new('RGB', (w * k, h * k), (216, 226, 234))
+    d = ImageDraw.Draw(im)
+    for i in np.argsort((T @ to).max(1)):
+        d.polygon([(X[i, 0], Y[i, 0]), (X[i, 1], Y[i, 1]), (X[i, 2], Y[i, 2])], fill=tuple(int(v) for v in c[i]))
+    im.resize((w, h), Image.LANCZOS).save(out, quality=88)
+
+
 def make(key):
     """Returns the path of the mesh file; makes it again when the model has changed."""
     if not re.fullmatch(r'\w+', key):
@@ -134,12 +157,13 @@ def make(key):
     boxes = a.boxes()
     corners = [np.array(b['at']).reshape(4, 4) @ np.array([*(np.array(b['size']) / 2 * s), 1]) for b in boxes for s in np.stack(np.meshgrid(*[[-1, 1]] * 3), -1).reshape(-1, 3)]
     low = -min([c[2] for c in corners] or [T[..., 2].min()])
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    picture(T, C, out[:-5] + '.jpg')
     lo = T.min((0, 1))
     size = float((T.max((0, 1)) - lo).max())
     q = ((T - lo) / size * 65535).round().astype('<u2')
     head = json.dumps({'n': len(T), 'lo': lo.round(5).tolist(), 'scale': size / 65535, 'low': round(float(low), 3), 'origin': round(float(-a.base[2, 3]), 3), 'radius': round(float(np.hypot(T[..., 0], T[..., 1]).max()), 3), 'body': body, 'spin': spin, 'boxes': boxes}).encode()
     head += b' ' * (-len(head) % 4)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out + '.new', 'wb') as f:
         f.write(struct.pack('<I', len(head)) + head + q.tobytes() + C.tobytes())
     os.replace(out + '.new', out)

@@ -77,7 +77,7 @@ def shape(g, folder):
     if not f:
         print('   missing', name)
         return []
-    scene, out = load(f), []
+    (scene, unit), out = load(f), []
     for node in scene.graph.nodes_geometry:
         T, k = scene.graph[node]
         m = scene.geometry[k]
@@ -91,7 +91,7 @@ def shape(g, folder):
             if pic is not None:
                 c = np.array(pic.convert('RGB').resize((1, 1)).getpixel((0, 0)))
         m.apply_transform(T)
-        m.apply_scale((s.scale().x(), s.scale().y(), s.scale().z()))
+        m.apply_scale((s.scale().x() * unit, s.scale().y() * unit, s.scale().z() * unit))
         out.append((m, None if c is None else np.asarray(c[:3], float) / 255))
     return out
 
@@ -101,12 +101,26 @@ def unit_colour(m):
     return f"<{m[1]}>{' '.join(f'{x / 255 if max(v[:3]) > 1 else x:.3f}' for x in v[:3])} 1</"
 
 
+GAZEBO = {'Black': .05, 'DarkGrey': .16, 'Grey': .5, 'LightGrey': .7, 'White': .92, 'Blue': (.1, .2, .8), 'Red': (.8, .1, .1), 'Orange': (.95, .5, .1), 'Yellow': (.9, .8, .1), 'Green': (.1, .6, .2)}
+
+
+def named_colour(m):
+    """Materials that only name a colour of the old Gazebo."""
+    c = GAZEBO.get((re.search(r'<name>\s*Gazebo/(\w+)', m[0]) or [0, ''])[1])
+    return m[0] if c is None else '<material><diffuse>%s 1</diffuse></material>' % ' '.join(map(str, c if isinstance(c, tuple) else (c,) * 3))
+
+
 def load(f):
+    text, k = open(f, encoding='utf-8', errors='ignore').read() if f.lower().endswith('.dae') else '', 1.0
     try:
-        return trimesh.load(f, force='scene')
+        sc = trimesh.load(f, force='scene')
     except Exception:  # names with < in them
-        text = re.sub(r'"[^"\n]*"', lambda m: m[0].replace('<', '_').replace('>', '_'), open(f, encoding='utf-8', errors='ignore').read())
-        return trimesh.load(io.BytesIO(text.encode()), file_type='dae', force='scene')
+        text = re.sub(r'"[^"\n]*"', lambda m: m[0].replace('<', '_').replace('>', '_'), text)
+        sc = trimesh.load(io.BytesIO(text.encode()), file_type='dae', force='scene')
+    unit = re.search(r'<unit[^>]*meter="([\d.eE+-]+)"', text[:6000])
+    if unit and getattr(sc, 'units', None) != 'applied':
+        k = float(unit[1])
+    return sc, k
 
 
 def light(m, most):
@@ -131,15 +145,15 @@ def light(m, most):
     return trimesh.Trimesh(v, f, process=False)
 
 
-def write_mesh(parts, path, most):
+def write_mesh(parts, path, most, small=8000):
     """Puts parts of the same colour together. Returns [(file, colour)]."""
     groups, out = {}, []
     for m, c in parts:
         groups.setdefault(tuple(np.round(c, 1)) if c is not None else (.3, .3, .3), []).append((m, c))
     total = sum(len(m.faces) for m, _ in parts)
+    share = lambda m: light(trimesh.Trimesh(m.vertices, m.faces, process=False), max(int(most * len(m.faces) / total), small))  # part by part: thin legs must not vanish beside a dense body
     for i, l in enumerate(sorted(groups.values(), key=lambda l: -sum(len(m.faces) for m, _ in l))):
-        m = trimesh.util.concatenate([trimesh.Trimesh(m.vertices, m.faces, process=False) for m, _ in l])
-        m = light(m, max(int(most * len(m.faces) / total), 60))
+        m = trimesh.util.concatenate([share(m) for m, _ in l])
         m.export(f'{path}_{i}.stl')
         out.append((f'{os.path.basename(path)}_{i}.stl', l[0][1] if l[0][1] is not None else np.array([.3, .3, .3])))
     return out
@@ -191,6 +205,7 @@ def make(key):
     folder = fetch(owner, model)
     text = open(f'{folder}/model.sdf', encoding='utf-8', errors='ignore').read()
     clean = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+    clean = re.sub(r'<material>.*?</material>', named_colour, clean, flags=re.S)
     for tag in ('sensor', 'plugin', 'light', 'include', 'particle_emitter', 'script'):  # not needed, and some of them are not valid
         clean = re.sub(rf'<{tag}\b[^>]*?(?<!/)>.*?</{tag}>', '', clean, flags=re.S)
     clean = re.sub(r'<(ambient|diffuse|specular|emissive)>([^<]*)</', unit_colour, clean)
@@ -245,10 +260,11 @@ def make(key):
     prop = float(np.clip(np.median(prop), .05, gap * .5))
     low, high = float(v[:, 2].min()), float(v[near < .12][:, 2].max(initial=0))
     slim = v[abs(v[:, 1]) < .07]
-    front = float(min(slim[:, 0].max(), arm * 1.6))
+    front = float(min(slim[:, 0].max(), arm * 1.8))
+    eye = float(np.median(slim[slim[:, 0] > front - .03][:, 2]))  # sensors that look ahead sit at the tip, not below a cage
     radius = round(float(max(np.hypot(hub[:, 0], hub[:, 1]).max() + prop, np.percentile(near, 99.5))), 2)
     I, thrust = np.array([.174, .174, .32]) * mass * arm ** 2, mass * 9.81 / n / X500['spin'] ** 2
-    files = write_mesh(body, f'{out}/meshes/body', 26000)
+    files = write_mesh(body, f'{out}/meshes/body', 60000)
     links_, plugins, px4 = '', '', {'CA_ROTOR_COUNT': n}
     done = {}
     for i, ((T, way, parts), h) in enumerate(zip(rotors, hub)):
@@ -259,7 +275,7 @@ def make(key):
             g.apply_transform(R)
         if not blades:
             blades = [(trimesh.creation.box((prop * 2, .025, .006)), np.array([.12, .13, .15]))]
-        done[i] = write_mesh(blades, f'{out}/meshes/rotor{i}', 1500)
+        done[i] = write_mesh(blades, f'{out}/meshes/rotor{i}', 2500, 2500)
         links_ += f'''
     <link name="rotor_{i}">
       <pose>{h[0]:.4f} {h[1]:.4f} {h[2]:.4f} 0 0 0</pose>
@@ -301,7 +317,7 @@ def make(key):
 ''')
     config(out, f'frame_{key}', model, owner)
     frame = {'key': f'frame_{key}', 'name': name, 'mass': round(mass, 3), 'radius': radius, 'low': round(float(-low), 3), 'top': round(high + .045, 3), 'bottom': round(max(-float(v[near < .06][:, 2].min(initial=-.03)), .03) + .02, 3),
-             'front': round(front + .015, 3), 'rotors': [[round(float(h[0]), 3), round(float(h[1]), 3)] for h in hub], 'prop': round(prop, 3), 'px4': px4, 'source': f'https://app.gazebosim.org/{owner}/fuel/models/{urllib.parse.quote(model)}'}
+             'front': round(front + .015, 3), 'eye': round(eye, 3), 'rotors': [[round(float(h[0]), 3), round(float(h[1]), 3)] for h in hub], 'prop': round(prop, 3), 'px4': px4, 'source': f'https://app.gazebosim.org/{owner}/fuel/models/{urllib.parse.quote(model)}'}
     json.dump(frame, open(f'{out}/frame.json', 'w'), indent=1)
     link = f'{MODELS}/frame_{key}'
     if os.path.islink(link) or not os.path.exists(link):
@@ -310,6 +326,8 @@ def make(key):
     sys.path.insert(0, f'{ROOT}/studio')
     import library
     library.make_drone({'name': name, 'about': about, 'group': group, 'sensors': sensors, 'frame': f'frame_{key}', 'minutes': 20}, key=key)
+    import airframe
+    airframe.make(key)
     size = sum(os.path.getsize(p) for p in glob.glob(f'{out}/meshes/*')) / 1e6
     print(f'{key:14} {mass:5.2f} kg  {n} rotors  arm {arm:.3f}  propeller {prop:.3f}  radius {radius:.2f}  legs {-low:.2f}  boxes {len(solid) - n}  meshes {size:.1f} MB  gains {px4["MC_ROLLRATE_K"]}/{px4["MC_PITCHRATE_K"]}', flush=True)
 

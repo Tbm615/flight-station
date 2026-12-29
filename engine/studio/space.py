@@ -63,11 +63,16 @@ class Space:
     def ground(self, p, down=60.0):
         """Height of the first surface below p."""
         c = np.round(self.cell(p)).astype(int)
+        floor = float(min(self.lo[2], (self.info or {}).get('start', [0, 0, self.lo[2]])[2]))  # the grid can begin above the ground
         if (c[:2] < 0).any() or (c[:2] >= self.d.shape[:2]).any():
-            return float(self.lo[2])
+            return floor
         col = self.d[c[0], c[1], :max(min(c[2], self.d.shape[2] - 1), 0) + 1]
         hit = np.flatnonzero(col < self.res * .5)
-        return float(self.lo[2] + self.res * hit[-1]) if len(hit) else float(self.lo[2])
+        if not len(hit):
+            return floor
+        k = hit[-1]
+        z = float(self.lo[2] + self.res * k)
+        return max(z, z + self.res - float(col[k + 1])) if k + 1 < len(col) else z  # the next cell knows how far below it the surface is
 
     def free_near(self, p, margin, reach=2.0):
         """The nearest point with enough room, or None."""

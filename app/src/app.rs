@@ -1013,6 +1013,7 @@ impl App {
                 let c = if q.hits { p.bad } else { p.course };
                 route.push(line(&q.path, c, 4.5, 1.0));
                 let (gap, mut since) = ((q.length / 14.0).max(2.5), 0.0);
+                let size = 0.16 * (q.length / 35.0).max(1.0) as f32;
                 for i in 1..q.path.len().saturating_sub(1) {
                     since += (0..3).map(|k| (q.path[i][k] - q.path[i - 1][k]).powi(2)).sum::<f64>().sqrt();
                     if since < gap {
@@ -1021,9 +1022,9 @@ impl App {
                     since = 0.0;
                     let (a, b) = (v3(q.path[i - 1]), v3(q.path[i + 1])); // arrow heads show the direction
                     let d = (b - a).normalize_or_zero();
-                    let side = d.cross(Vec3::Z).normalize_or(Vec3::X) * 0.16;
+                    let side = d.cross(Vec3::Z).normalize_or(Vec3::X) * size;
                     let at = v3(q.path[i]);
-                    let head = [at - d * 0.3 + side, at + d * 0.08, at - d * 0.3 - side].map(|p| p.to_array().map(|v| v as f64));
+                    let head = [at - d * size * 1.9 + side, at + d * size * 0.5, at - d * size * 1.9 - side].map(|p| p.to_array().map(|v| v as f64));
                     route.push(line(&head, c, 4.0, 1.0));
                 }
             }

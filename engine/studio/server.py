@@ -42,6 +42,7 @@ class Studio:
         self.res, self.spaces, self.infos = .2, {}, {}
         self.flights, self.job, self.idle = lib.read(f'{DATA}/flights.json', []), None, time.monotonic()
         self.windows, self.rtf, self.busy = {'gazebo': False, 'rviz': False, 'follow': False}, None, asyncio.Lock()
+        self.shaping = asyncio.Lock()
         rclpy.init()
         self.pilot = Pilot(self.on_pilot)
         self.eyes = rclpy.create_node('studio_eyes')  # big messages get their own thread, away from the control loop
@@ -540,11 +541,12 @@ async def mesh(req):
 async def drone(req):
     import airframe
     try:
-        f = await asyncio.to_thread(airframe.make, req.match_info['key'])
+        async with S.shaping:  # the first look at the library asks for all of them at once
+            f = await asyncio.to_thread(airframe.make, req.match_info['key'])
     except Exception as e:
         print('airframe', req.match_info['key'], repr(e), flush=True)
         f = None
-    return web.FileResponse(f) if f else web.Response(status=404)
+    return web.FileResponse(f[:-5] + '.jpg' if req.match_info.get('pic') else f) if f else web.Response(status=404)
 
 
 async def socket(req):
@@ -660,7 +662,7 @@ def main():
     app.router.add_get('/hello', lambda r: web.json_response({'app': 'flight-station', 'version': VERSION}))
     app.router.add_get('/ws', socket)
     app.router.add_get('/mesh/{key:\\w+}', mesh)
-    app.router.add_get('/drone/{key:\\w+}', drone)
+    app.router.add_get('/drone/{key:\\w+}{pic:(\\.jpg)?}', drone)
     app.router.add_route('*', '/thumb/{key:\\w+}', thumb)
     app.router.add_get('/template.py', lambda r: web.FileResponse(f'{HERE}/algorithms/_template.py', headers={'Content-Disposition': 'attachment; filename="my_planner.py"'}))
     app.router.add_post('/upload/{kind}', upload)

@@ -359,7 +359,7 @@ impl App {
         let best = rows.iter().filter(|r| r.path.is_some() && !r.hits).map(|r| r.length).fold(f64::MAX, f64::min);
         let mut pick = None;
         let w = ui.available_width();
-        let at = [0.0, w * 0.44, w * 0.62, w * 0.84];
+        let at = [0.0, w * 0.49, w * 0.68, w * 0.89];
         let line = |ui: &mut Ui, sense| ui.allocate_exact_size(vec2(w, 27.0), sense);
         let (r, _) = line(ui, Sense::hover());
         for (x, t) in at.into_iter().zip(["Planner", "Length", "Narrowest", "ms"]) {

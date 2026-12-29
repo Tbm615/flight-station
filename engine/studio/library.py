@@ -142,13 +142,13 @@ def _lidar(name, topic, rows, up, down, reach, blind, rate=10):
 
 # each takes the frame it is mounted on
 SENSORS = {
-    'camera': lambda f: _link('front_camera_link', f"{f['front']} 0 .01 0 0 0", _camera('front_camera', 'camera', 'front_camera', 1.4, 960, 720, 300), '<box><size>.03 .06 .03</size></box>'),
+    'camera': lambda f: _link('front_camera_link', f"{f['front']} 0 {f['eye']} 0 0 0", _camera('front_camera', 'camera', 'front_camera', 1.4, 960, 720, 300), '<box><size>.03 .06 .03</size></box>'),
     'down': lambda f: _link('down_camera_link', f"0 0 {-f['bottom']} 0 1.5708 0", _camera('down_camera', 'camera', 'down_camera', 1.4, 960, 720, 300), '<box><size>.03 .04 .04</size></box>'),
-    'depth': lambda f: _link('depth_link', f"{f['front']} 0 .05 0 0 0", _camera('depth', 'depth_camera', 'depth_camera', 1.4, 480, 360, 15), '<box><size>.025 .1 .025</size></box>'),
+    'depth': lambda f: _link('depth_link', f"{f['front']} 0 {f['eye'] + .04:.3f} 0 0 0", _camera('depth', 'depth_camera', 'depth_camera', 1.4, 480, 360, 15), '<box><size>.025 .1 .025</size></box>'),
     'lidar2d': lambda f: _link('lidar2d_link', f"0 0 {f['top'] - .01:.3f} 0 0 0", _lidar('lidar2d', 'lidar_2d', 1, 0, 0, 30, _blind(f)), '<cylinder><radius>.03</radius><length>.04</length></cylinder>'),
     'lidar3d': lambda f: _link('lidar3d_link', f"0 0 {f['top']} 0 0 0", _lidar('lidar3d', 'lidar_3d', 32, .6, -.6, 40, _blind(f)), '<cylinder><radius>.045</radius><length>.06</length></cylinder>'),
 }
-X500 = {'key': 'x500', 'name': 'X500', 'mass': 2.06, 'radius': RADIUS, 'low': LOW, 'top': .16, 'bottom': .06, 'front': .13, 'px4': {}, 'rotors': [[.174, -.174], [-.174, .174], [.174, .174], [-.174, -.174]]}
+X500 = {'key': 'x500', 'name': 'X500', 'mass': 2.06, 'radius': RADIUS, 'low': LOW, 'top': .16, 'bottom': .06, 'front': .13, 'eye': .01, 'px4': {}, 'rotors': [[.174, -.174], [-.174, .174], [.174, .174], [-.174, -.174]]}
 
 
 def _blind(f):
