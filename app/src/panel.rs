@@ -206,31 +206,34 @@ impl App {
             }
         });
         let (mut change, mut drop) = (None, None);
-        for i in 0..self.pts.len() {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let on = self.sel == Some(i);
-                let (r, res) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
-                ui.painter().rect(r, 5.0, if on { p.course } else { p.raised }, Stroke::new(1.0, p.course), StrokeKind::Inside);
-                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, i + 1, num_bold(13.0), if on { p.course_ink } else { p.ink });
-                if res.clicked() {
-                    self.sel = if on { None } else { Some(i) };
-                }
-                for a in 0..3 {
-                    let mut v = self.pts[i][a];
-                    let e = ui.scope(|ui| {
-                        ui.style_mut().override_font_id = Some(num(13.0));
-                        ui.add_sized([cell, 30.0], DragValue::new(&mut v).speed(0.05).max_decimals(2).min_decimals(1))
-                    });
-                    if e.inner.changed() {
-                        change = Some((i, a, v, e.inner.drag_started() || !e.inner.dragged()));
+        // a long route scrolls by itself, so that what follows stays in sight
+        egui::ScrollArea::vertical().id_salt("points").max_height(8.0 * 34.0).show(ui, |ui| {
+            for i in 0..self.pts.len() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let on = self.sel == Some(i);
+                    let (r, res) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+                    ui.painter().rect(r, 5.0, if on { p.course } else { p.raised }, Stroke::new(1.0, p.course), StrokeKind::Inside);
+                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, i + 1, num_bold(13.0), if on { p.course_ink } else { p.ink });
+                    if res.clicked() {
+                        self.sel = if on { None } else { Some(i) };
                     }
-                }
-                if button(ui, p, "", Btn { icon: "x", kind: Kind::Plain, tip: "Delete this point", ..plain() }).clicked() {
-                    drop = Some(i);
-                }
-            });
-        }
+                    for a in 0..3 {
+                        let mut v = self.pts[i][a];
+                        let e = ui.scope(|ui| {
+                            ui.style_mut().override_font_id = Some(num(13.0));
+                            ui.add_sized([cell, 30.0], DragValue::new(&mut v).speed(0.05).max_decimals(2).min_decimals(1))
+                        });
+                        if e.inner.changed() {
+                            change = Some((i, a, v, e.inner.drag_started() || !e.inner.dragged()));
+                        }
+                    }
+                    if button(ui, p, "", Btn { icon: "x", kind: Kind::Plain, tip: "Delete this point", ..plain() }).clicked() {
+                        drop = Some(i);
+                    }
+                });
+            }
+        });
         if let Some((i, a, v, first)) = change {
             let mut q = self.pts[i];
             q[a] = v;

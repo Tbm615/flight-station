@@ -219,3 +219,17 @@ fn upload(kind: &str, fields: &[(&str, String)], file: &Path) -> Result<Value, S
     let r = http("POST", &format!("/upload/{kind}"), &format!("multipart/form-data; boundary={edge}"), len, &mut head.as_bytes().chain(f.take(size)).chain(tail.as_bytes()))?;
     serde_json::from_slice::<Value>(&r).map(|v| v["key"].clone()).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    /// Needs an engine that runs: FS_KIND=map FS_FILE=room.stl cargo test -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn sends_a_file() {
+        let e = |k: &str| std::env::var(k).unwrap_or_default();
+        let kind = if e("FS_KIND") == "map" { "map" } else { "algorithm" };
+        let r = super::upload(kind, &[("name", "Upload test".into()), ("scale", "1".into()), ("up", "z".into()), ("ground", "1".into())], e("FS_FILE").as_ref());
+        println!("{r:?}");
+        assert!(r.is_ok());
+    }
+}

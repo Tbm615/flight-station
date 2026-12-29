@@ -150,6 +150,7 @@ impl Renderer {
                 gl.uniform_3_f32_slice(u("sky").as_ref(), &v.sky);
                 gl.uniform_3_f32_slice(u("ink").as_ref(), &v.ink);
                 gl.uniform_1_f32(u("cut").as_ref(), v.cut);
+                gl.uniform_1_f32(u("lift").as_ref(), if self.scan.is_empty() { 0.0 } else { 0.35 });
                 gl.uniform_2_f32(u("light").as_ref(), if v.dark { 0.36 } else { 0.64 }, if v.dark { 0.38 } else { 0.54 });
             };
             if let Some((b, scale, lo)) = self.world.as_ref().filter(|_| v.world || self.snap.is_some()) {
@@ -170,15 +171,12 @@ impl Renderer {
                 let u = |n: &str| gl.get_uniform_location(p.scan, n);
                 gl.uniform_2_f32(u("z").as_ref(), v.z[0], (v.z[1] - v.z[0]).max(0.5));
                 let (origin, step) = (u("origin"), u("span"));
-                gl.enable(glow::POLYGON_OFFSET_FILL);
-                gl.polygon_offset(-2.0, -4.0);
                 for q in self.scan.values() {
                     gl.uniform_3_f32_slice(origin.as_ref(), &q.origin);
                     gl.uniform_1_f32(step.as_ref(), q.step * 65535.0);
                     gl.bind_vertex_array(Some(q.buf.vao));
                     gl.draw_elements(glow::TRIANGLES, q.buf.n, if q.wide { glow::UNSIGNED_INT } else { glow::UNSIGNED_SHORT }, 0);
                 }
-                gl.disable(glow::POLYGON_OFFSET_FILL);
             }
             if let (Some((m, turn)), Some((buf, _, ship))) = (v.drone, &self.ship) {
                 set(p.solid);
@@ -353,7 +351,8 @@ unsafe fn program(gl: &glow::Context, v: &str, f: &str) -> glow::Program {
         let p = gl.create_program().unwrap();
         for (kind, src) in [(glow::VERTEX_SHADER, v), (glow::FRAGMENT_SHADER, f)] {
             let s = gl.create_shader(kind).unwrap();
-            gl.shader_source(s, &format!("{head}{src}"));
+            let common = if kind == glow::VERTEX_SHADER { LIFT } else { "" };
+            gl.shader_source(s, &format!("{head}{common}{src}"));
             gl.compile_shader(s);
             assert!(gl.get_shader_compile_status(s), "shader: {}", gl.get_shader_info_log(s));
             gl.attach_shader(p, s);
@@ -394,6 +393,12 @@ fn edges(boxes: &[Solid3]) -> Vec<f32> {
     o
 }
 
+const LIFT: &str = "
+uniform vec3 eye; uniform float lift;
+// A scan is a few centimetres off the true world. Seen from the eye it wins within `lift` metres, and so does what stands on it.
+float depth(mat4 m, vec3 p) { vec3 d = eye - p; float l = length(d); vec4 q = m * vec4(p + d / max(l, 1e-4) * min(lift, l * .3), 1.); return q.z / q.w; }
+";
+
 const WORLD_V: &str = "
 layout(location=0) in vec3 q; layout(location=1) in vec3 n; layout(location=2) in vec3 c;
 uniform mat4 vp; uniform float scale; uniform vec3 lo;
@@ -426,7 +431,7 @@ const SCAN_V: &str = "
 layout(location=0) in vec4 q; layout(location=1) in vec3 n;
 uniform mat4 vp; uniform vec3 origin; uniform float span;
 out vec3 nn; out float open; out float h;
-void main() { nn = n; open = q.w; vec3 p = q.xyz * span + origin + n * .03; h = p.z; gl_Position = vp * vec4(p, 1.); }";
+void main() { nn = n; open = q.w; vec3 p = q.xyz * span + origin; h = p.z; gl_Position = vp * vec4(p, 1.); if (gl_Position.w > .3) gl_Position.z = depth(vp, p) * gl_Position.w; }";
 
 const SCAN_F: &str = "
 in vec3 nn; in float open; in float h; out vec4 o;
@@ -455,6 +460,7 @@ void main() {
   int i = gl_VertexID; float e = (i == 1 || i == 2 || i == 4) ? 1. : 0., s = (i == 2 || i == 4 || i == 5) ? 1. : -1.;
   vec4 c = e > .5 ? q : p;
   c.xy += (vec2(-d.y, d.x) * s + d * (e * 2. - 1.) * .5) * width / size * c.w;
+  if (lift > 0. && c.w > .3) c.z = depth(vp, (model * vec4(e > .5 ? b : a, 1.)).xyz) * c.w;
   c.z -= .0004 * c.w; // in front of the surface that it lies on
   gl_Position = c;
 }";
@@ -463,7 +469,7 @@ const LINE_F: &str = "uniform vec4 color; out vec4 o; void main() { o = color; }
 const SOLID_V: &str = "
 layout(location=0) in vec3 q; layout(location=1) in vec3 n; layout(location=2) in vec3 c;
 uniform mat4 vp, model; uniform float scale; uniform vec3 lo; out vec3 nn; out vec3 col; out vec3 at;
-void main() { nn = mat3(model) * n; col = pow(c, vec3(2.2)); vec4 p = model * vec4(q * scale + lo, 1.); at = p.xyz; gl_Position = vp * p; }";
+void main() { nn = mat3(model) * n; col = pow(c, vec3(2.2)); vec4 p = model * vec4(q * scale + lo, 1.); at = p.xyz; gl_Position = vp * p; if (gl_Position.w > .3) gl_Position.z = depth(vp, at) * gl_Position.w; }";
 // brighter than the world, so that a dark drone stands out
 const SOLID_F: &str = "
 in vec3 nn; in vec3 col; in vec3 at; out vec4 o; uniform vec3 eye;

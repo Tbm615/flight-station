@@ -7,6 +7,7 @@ Writes data/drones/NAME.mesh in the format of preview.py, and a picture NAME.jpg
   radius   centre to the outermost point
   spin     the propellers: hub, direction, and which triangles belong to each
   boxes    the shapes that collide in Gazebo: 4x4 matrix (row by row), size, round"""
+import hashlib
 import json
 import math
 import os
@@ -131,6 +132,11 @@ def picture(T, C, out, w=640, h=360):
     im.resize((w, h), Image.LANCZOS).save(out, quality=88)
 
 
+def header(path):
+    with open(path, 'rb') as f:
+        return json.loads(f.read(struct.unpack('<I', f.read(4))[0]))
+
+
 def make(key):
     """Returns the path of the mesh file; makes it again when the model has changed."""
     if not re.fullmatch(r'\w+', key):
@@ -138,7 +144,9 @@ def make(key):
     d, out = folder(key), f'{HERE}/data/drones/{key}.mesh'
     if not d:
         return None
-    if os.path.exists(out) and os.path.getmtime(out) > max(os.path.getmtime(f'{d}/model.sdf'), os.path.getmtime(__file__)):
+    code = b''.join(open(f'{HERE}/{n}.py', 'rb').read() for n in ('airframe', 'preview'))
+    made = f"{os.path.getmtime(f'{d}/model.sdf')} {hashlib.md5(code).hexdigest()}"  # from this model, by this version of the engine
+    if os.path.exists(out) and os.path.exists(out[:-5] + '.jpg') and header(out).get('made') == made:
         return out
     a = Airframe(f'{d}/model.sdf')
     tri, col, own = a.parts()
@@ -162,7 +170,7 @@ def make(key):
     lo = T.min((0, 1))
     size = float((T.max((0, 1)) - lo).max())
     q = ((T - lo) / size * 65535).round().astype('<u2')
-    head = json.dumps({'n': len(T), 'lo': lo.round(5).tolist(), 'scale': size / 65535, 'low': round(float(low), 3), 'origin': round(float(-a.base[2, 3]), 3), 'radius': round(float(np.hypot(T[..., 0], T[..., 1]).max()), 3), 'body': body, 'spin': spin, 'boxes': boxes}).encode()
+    head = json.dumps({'made': made, 'n': len(T), 'lo': lo.round(5).tolist(), 'scale': size / 65535, 'low': round(float(low), 3), 'origin': round(float(-a.base[2, 3]), 3), 'radius': round(float(np.hypot(T[..., 0], T[..., 1]).max()), 3), 'body': body, 'spin': spin, 'boxes': boxes}).encode()
     head += b' ' * (-len(head) % 4)
     with open(out + '.new', 'wb') as f:
         f.write(struct.pack('<I', len(head)) + head + q.tobytes() + C.tobytes())
@@ -172,6 +180,5 @@ def make(key):
 
 if __name__ == '__main__':
     for k in sys.argv[1:]:
-        with open(make(k), 'rb') as f:
-            h = json.loads(f.read(struct.unpack('<I', f.read(4))[0]))
+        h = header(make(k))
         print(k, {**h, 'spin': [(s['hub'], s['way'], s['n']) for s in h['spin']], 'boxes': len(h['boxes'])}, flush=True)

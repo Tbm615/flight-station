@@ -298,6 +298,7 @@ impl App {
             });
         });
         heading(ui, "Performance");
+        ui.spacing_mut().item_spacing.x = 28.0;
         ui.columns(2, |c| {
             slider(&mut c[0], p, "Top speed", &mut self.form.top_speed, Slide { min: 1.0, max: 15.0, step: 0.5, unit: "m/s", help: "" });
             slider(&mut c[1], p, "Extra load", &mut self.form.payload, Slide { min: 0.0, max: load, step: 0.05, unit: "kg", help: "" });

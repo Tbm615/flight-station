@@ -233,8 +233,7 @@ def add_drone(folder, name, about=''):
         _config(key, name)
     kinds = {'camera': 'camera', 'depth_camera': 'depth', 'rgbd_camera': 'depth', 'gpu_lidar': 'lidar3d'}
     import airframe
-    with open(airframe.make(key), 'rb') as f:
-        shape = json.loads(f.read(int.from_bytes(f.read(4), 'little')))
+    shape = airframe.header(airframe.make(key))
     write(f'{DRONES}/{key}/drone.json', {'key': key, 'name': name, 'about': about or 'Imported from model.sdf.', 'airframe': 4001, 'px4': {}, 'radius': shape['radius'], 'low': shape['origin'],
                                          'rotors': [s['hub'][:2] for s in shape['spin']],
                                          'sensors': sorted({v for k, v in kinds.items() if f'type="{k}"' in text or f"type='{k}'" in text})})

@@ -266,6 +266,7 @@ pub struct App {
     pub grab: Option<(usize, Vec3, f32)>, // the way point that the mouse holds: which, from where, mouse height
     pub sticks: [[f32; 2]; 2],
     pub stick_at: Instant,
+    pub still: bool, // the last thing sent was: stand still
     pub pads: Option<gilrs::Gilrs>,
     pub kill: Option<Instant>,
     pub quitting: Option<Instant>,
@@ -350,6 +351,7 @@ impl App {
             grab: None,
             sticks: [[0.0; 2]; 2],
             stick_at: Instant::now(),
+            still: true,
             pads: gilrs::Gilrs::new().ok(),
             kill: None,
             quitting: None,
@@ -945,6 +947,7 @@ impl App {
             self.pick_world(&w);
         }
         self.tab = Tab::Log;
+        self.overview(false);
         self.call("flight", json!({ "flight": f["id"] }), |a, r| {
             a.flight = r.ok().filter(|v| v.is_object());
             a.redraw = true;
@@ -1013,7 +1016,7 @@ impl App {
                 let c = if q.hits { p.bad } else { p.course };
                 route.push(line(&q.path, c, 4.5, 1.0));
                 let (gap, mut since) = ((q.length / 14.0).max(2.5), 0.0);
-                let size = 0.16 * (q.length / 35.0).max(1.0) as f32;
+                let size = 0.16 * (q.length / 60.0).max(1.0) as f32;
                 for i in 1..q.path.len().saturating_sub(1) {
                     since += (0..3).map(|k| (q.path[i][k] - q.path[i - 1][k]).powi(2)).sum::<f64>().sqrt();
                     if since < gap {

@@ -289,7 +289,7 @@ def finish(key, name, src, iw):
     (x0, y0, _), (x1, y1, _) = info['bounds']
     mine[key] = {'name': name, 'about': f'Imported {__import__("time").strftime("%Y-%m-%d")}, {x1 - x0:.0f} x {y1 - y0:.0f} m' + (f', {len(set(missing))} models missing' if missing else '')}
     lib.write(f'{HERE}/data/worlds.json', mine)
-    say('Xong')
+    say('Done')
 
 
 def undo(key):

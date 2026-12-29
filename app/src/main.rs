@@ -19,11 +19,22 @@ use theme::{Btn, Kind, bold, button, dim, spinner};
 
 const SETUP: &str = "https://github.com/Tbm615/flight-station#install-the-simulation";
 
-fn main() -> eframe::Result {
+fn main() {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
     let window = egui::ViewportBuilder::default().with_title("Flight Station").with_app_id("flight-station").with_inner_size([1440.0, 900.0]).with_min_inner_size([1080.0, 660.0]).with_icon(icon).with_drag_and_drop(true);
-    let o = eframe::NativeOptions { viewport: window, depth_buffer: 24, multisampling: 4, centered: true, ..Default::default() };
-    eframe::run_native("flight-station", o, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    let mut end = Ok(());
+    for smooth in [4, 0] {
+        // some graphics drivers cannot smooth edges
+        let o = eframe::NativeOptions { viewport: window.clone(), depth_buffer: 24, multisampling: smooth, centered: true, ..Default::default() };
+        end = eframe::run_native("flight-station", o, Box::new(|cc| Ok(Box::new(App::new(cc)))));
+        if end.is_ok() {
+            return;
+        }
+    }
+    let text = format!("The window could not be opened. Flight Station needs a graphics driver with OpenGL 3.3.\n\n{}", end.unwrap_err());
+    eprintln!("{text}");
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Flight Station").set_description(text).show();
+    std::process::exit(1);
 }
 
 impl eframe::App for App {

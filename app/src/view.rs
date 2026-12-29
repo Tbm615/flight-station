@@ -353,7 +353,7 @@ impl App {
 
     // ---- by hand
 
-    /// Sends what the keys, the pads on screen and a game controller ask for.
+    /// Sends what the keys, the pads on screen and a game controller ask for. A controller also works while Gazebo or RViz is in front.
     pub fn steer(&mut self, ctx: &egui::Context) {
         if let Some(g) = &mut self.pads {
             while g.next_event().is_some() {}
@@ -369,9 +369,7 @@ impl App {
         let mut v = [-self.sticks[1][1], -self.sticks[1][0], -self.sticks[0][1], -self.sticks[0][0]]; // ahead, left, up, turn left
         let typing = ctx.text_edit_focused(); // asked outside of input(): inside, the app would wait for itself for ever
         ctx.input(|i| {
-            if !i.focused {
-                v = [0.0; 4];
-            } else if !typing {
+            if i.focused && !typing {
                 for (k, a, s) in [(Key::W, 0, 1.0), (Key::S, 0, -1.0), (Key::A, 1, 1.0), (Key::D, 1, -1.0), (Key::ArrowUp, 2, 1.0), (Key::ArrowDown, 2, -1.0), (Key::ArrowLeft, 3, 1.0), (Key::ArrowRight, 3, -1.0)] {
                     if i.key_down(k) {
                         v[a] += s;
@@ -386,7 +384,11 @@ impl App {
             v[0] += a(gilrs::Axis::RightStickY);
             v[1] -= a(gilrs::Axis::RightStickX);
         }
-        self.net.send(json!({ "op": "sticks", "v": v.map(|x| x.clamp(-1.0, 1.0)) }));
+        let still = v == [0.0; 4];
+        if !(still && self.still) {
+            self.net.send(json!({ "op": "sticks", "v": v.map(|x| x.clamp(-1.0, 1.0)) })); // nothing when nobody steers: another app may be steering
+        }
+        self.still = still;
     }
 
     /// A stick on the screen, for the mouse.

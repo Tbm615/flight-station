@@ -353,7 +353,7 @@ pub fn slider(ui: &mut Ui, p: &Pal, label: &str, v: &mut f64, s: Slide) -> (bool
         let (r, mut res) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click_and_drag());
         let old = *v;
         let (a, b) = (r.left() + 8.0, r.right() - 8.0);
-        if let Some(q) = res.interact_pointer_pos().filter(|_| res.dragged() || res.is_pointer_button_down_on()) {
+        if let Some(q) = res.interact_pointer_pos().filter(|_| res.dragged() || res.clicked() || res.is_pointer_button_down_on()) {
             *v = s.min + (((q.x - a) / (b - a)).clamp(0.0, 1.0) as f64) * (s.max - s.min);
         }
         if res.clicked() || res.dragged() {

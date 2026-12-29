@@ -4,7 +4,7 @@ A desktop control station for drone simulations with [PX4](https://px4.io), [ROS
 
 It is a native program in Rust for Windows and Linux. No browser is involved.
 
-![Flight Station with the X500 above the lake house map](docs/flight.jpg)
+![A drone circles the lake house on a planned route](docs/flight.jpg)
 
 ## What it does
 
@@ -15,7 +15,12 @@ It is a native program in Rust for Windows and Linux. No browser is involved.
 - **3D mapping**: a smooth surface from lidar or depth camera, live in the app and in RViz, and saved as `.ply`.
 - **16 maps**, from a lake house to the caves of the DARPA challenge. Import more from Gazebo Fuel or as `.glb`, `.obj`, `.dae`, `.stl`, `.ply`.
 - **22 drones** with four or six rotors, from 0.5 to 5.4 kg. Build your own from 14 frames and 5 sensors.
+- **What collides**: shows the collision shape of the drone as Gazebo uses it.
 - **Flight log**: planned and flown route, closest distance to an obstacle, replay.
+
+| 3D scan of a cave with lidar | Drone library |
+|---|---|
+| ![The scanned part of the Jenolan cave](docs/scan.jpg) | ![Drones with their sensors](docs/drones.jpg) |
 
 ## Install the app
 
